@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Autopilot appointment table ver.2.0</title><meta name="title" content="Autopilot appointment table ver.2.0"><meta name="description" content="Dynamic views "><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reception - Token Management</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+
+    <!-- Custom Styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .serving { background-color: #dbeafe; }
+        .completed { background-color: #d1fae5; }
+        .cancelled { background-color: #fee2e2; }
+        .missed { background-color: #ffedd5; }
+        .filter-btn.active { background-color: #4f46e5; color: white; }
+        th.sortable { cursor: pointer; user-select: none;}
+        th.sortable:hover { background-color: #f9fafb; }
+        .sort-asc::after { content: ' ▲'; font-size: 0.8em; }
+        .sort-desc::after { content: ' ▼'; font-size: 0.8em; }
+        label.priority-option { border-color: #d1d5db; background-color: white; transition: all 0.2s ease-in-out; }
+        label.priority-option.selected { border-color: #4f46e5; background-color: #eef2ff; box-shadow: 0 0 0 2px #c7d2fe; }
+        /* Autopilot Toggle Styles */
+        .toggle-checkbox:checked { right: 0; border-color: #4f46e5; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #4f46e5; }
+    </style>
+<link rel="stylesheet" href="/index.css">
+
+
+    <div class="max-w-7xl mx-auto p-4">
+        <!-- Header & Controls -->
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">Live Token Queue</h1>
+                <p class="text-gray-500 mt-1">Manage appointments and track the live queue.</p>
+            </div>
+            <button id="new-appointment-btn" class="w-full sm:w-auto bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 order-first sm:order-last">
+                + New Appointment
+            </button>
+        </div>
+        
+        <!-- Search and Filter Controls -->
+        <div class="mb-4 p-4 bg-gray-50 rounded-lg flex flex-col sm:flex-row gap-4 items-center justify-between">
+             <div class="flex flex-col sm:flex-row gap-4 items-center w-full sm:w-auto">
+                <input type="text" id="search-input" placeholder="Search by name or mobile..." class="block w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                <div id="filter-buttons" class="flex flex-wrap gap-2">
+                    <button class="filter-btn active px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="all">All</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="waiting">Waiting</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="serving">Serving</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="missed">Missed</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="completed">Completed</button>
+                    <button class="filter-btn px-3 py-1 text-sm font-medium rounded-md bg-white border border-gray-300 hover:bg-gray-100" data-filter="cancelled">Cancelled</button>
+                </div>
+             </div>
+             <div class="flex items-center space-x-2 self-end sm:self-center">
+                <label for="autopilot-toggle" class="text-sm font-medium text-gray-700 whitespace-nowrap">Autopilot Mode</label>
+                <div class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                    <input type="checkbox" name="toggle" id="autopilot-toggle" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer">
+                    <label for="autopilot-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Queue Table -->
+        <div class="bg-white shadow-md rounded-lg overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th scope="col" class="sortable px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" data-sort="tokenNumber">Token</th>
+                        <th scope="col" class="sortable px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" data-sort="customerName">Name</th>
+                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
+                        <th scope="col" class="sortable px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" data-sort="status">Status</th>
+                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ETA</th>
+                        <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="queue-body" class="bg-white divide-y divide-gray-200">
+                    <!-- Rows will be injected here by JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- New/Edit Appointment Modal -->
+    <div id="appointment-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-lg shadow-lg rounded-md bg-white">
+            <h3 id="modal-title" class="text-lg leading-6 font-medium text-gray-900">New Appointment</h3>
+            <form id="appointment-form" class="mt-3 space-y-4">
+                <input type="hidden" id="customer-key">
+                <div>
+                    <label for="customer-name" class="block text-sm font-medium text-gray-700">Customer Name</label>
+                    <input type="text" id="customer-name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="">
+                </div>
+                <div>
+                    <label for="mobile-number" class="block text-sm font-medium text-gray-700">Mobile Number</label>
+                    <input type="tel" id="mobile-number" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="" pattern="\d{10}">
+                </div>
+                <div id="priority-section">
+                    <label class="block text-sm font-medium text-gray-700">Priority</label>
+                    <div class="mt-2 grid grid-cols-2 gap-3">
+                        <input type="radio" name="priority" id="priority-normal" value="normal" class="hidden" checked="">
+                        <label for="priority-normal" class="priority-option text-center p-3 rounded-md cursor-pointer border">Normal</label>
+                        
+                        <input type="radio" name="priority" id="priority-high" value="high" class="hidden">
+                        <label for="priority-high" class="priority-option text-center p-3 rounded-md cursor-pointer border">High Priority</label>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex justify-end space-x-2">
+                    <button type="button" id="cancel-modal-btn" class="px-4 py-2 bg-gray-200 text-gray-800 text-base font-medium rounded-md shadow-sm hover:bg-gray-300 focus:outline-none">Cancel</button>
+                    <button type="submit" id="save-appointment-btn" class="px-4 py-2 bg-indigo-600 text-white text-base font-medium rounded-md shadow-sm hover:bg-indigo-700 focus:outline-none">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Send Message Modal -->
+    <div id="message-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden">
+        <div class="relative mx-auto p-5 border w-full max-w-sm shadow-lg rounded-md bg-white">
+            <h3 class="text-lg leading-6 font-medium text-gray-900">Send Message to <span id="message-customer-name" class="font-bold"></span></h3>
+            <form id="message-form" class="mt-3">
+                <input type="hidden" id="message-customer-key">
+                <div>
+                    <textarea id="message-text" rows="4" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" required="" placeholder="Type your message..."></textarea>
+                </div>
+                <div class="mt-4 flex justify-end space-x-2">
+                    <button type="button" id="cancel-message-btn" class="px-4 py-2 bg-gray-200 text-gray-800 text-base font-medium rounded-md shadow-sm hover:bg-gray-300 focus:outline-none">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white text-base font-medium rounded-md shadow-sm hover:bg-indigo-700 focus:outline-none">Send</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 bg-gray-900 text-white py-2 px-4 rounded-lg shadow-lg"></div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyC0_DQIiyaVQllFH4pxH1Dm3r2kFXXoOgc",
+            authDomain: "navrosetailorapp.firebaseapp.com",
+            databaseURL: "https://navrosetailorapp-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "navrosetailorapp"
+        };
+        
+        let db;
+        let customers = [];
+        let currentFilter = 'all';
+        let currentSort = { key: 'tokenNumber', order: 'asc' };
+        let isAutopilotOn = false;
+        let isAutopilotRunning = false; // A lock to prevent concurrent runs
+        const SERVICE_DURATION = 5 * 60 * 1000; // 5 minutes
+
+        function getTodayDateString() {
+            return new Date().toISOString().slice(0, 10);
+        }
+        
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function escapeHtml(unsafe) {
+            if (typeof unsafe !== 'string') return unsafe;
+            return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function playSound() {
+            const audio = new Audio('https://cdn.pixabay.com/download/audio/2021/08/04/audio_bb630cc098.mp3');
+            audio.play().catch(e => console.error("Audio play failed:", e));
+        }
+        
+        // --- Autopilot Logic (Reactive) ---
+        async function runAutopilotCycle() {
+            if (isAutopilotRunning) return; // Prevent concurrent runs
+            isAutopilotRunning = true;
+
+            const today = getTodayDateString();
+            const updates = {};
+            const now = Date.now();
+
+            let localCustomers = JSON.parse(JSON.stringify(customers)); // Work on a copy
+
+            // --- Phase 1: Update statuses based on current state ---
+            let statusChanged = false;
+            
+            const servingAndCompleted = localCustomers.filter(c => c.status === 'Serving' && c.serviceEndTime && now >= c.serviceEndTime);
+            if (servingAndCompleted.length > 0) {
+                servingAndCompleted.forEach(customer => {
+                    updates[`/queues/${today}/${customer.key}/status`] = 'Completed';
+                    updates[`/queues/${today}/${customer.key}/serviceEndTime`] = null;
+                    const c = localCustomers.find(cust => cust.key === customer.key);
+                    if(c) c.status = 'Completed';
+                });
+                statusChanged = true;
+            }
+            
+            const isAnyoneServing = localCustomers.some(c => c.status === 'Serving');
+            if (!isAnyoneServing) {
+                const waitingCustomers = localCustomers.filter(c => c.status === 'Waiting').sort((a, b) => a.tokenNumber - b.tokenNumber);
+                if (waitingCustomers.length > 0) {
+                    const nextCustomer = waitingCustomers[0];
+                    updates[`/queues/${today}/${nextCustomer.key}/status`] = 'Serving';
+                    updates[`/queues/${today}/${nextCustomer.key}/serviceEndTime`] = now + SERVICE_DURATION;
+                    updates[`/queues/${today}/${nextCustomer.key}/eta`] = null;
+                    statusChanged = true;
+                }
+            }
+
+            if (statusChanged) {
+                await db.ref().update(updates);
+                isAutopilotRunning = false;
+                return; // Let the on('value') listener re-trigger the cycle for ETA calculation
+            }
+
+            // --- Phase 2: Calculate ETAs if no status changes occurred ---
+            const servingCustomer = customers.find(c => c.status === 'Serving');
+            const waitingCustomers = customers.filter(c => c.status === 'Waiting').sort((a, b) => a.tokenNumber - b.tokenNumber);
+            let baseTime = servingCustomer && servingCustomer.serviceEndTime ? servingCustomer.serviceEndTime : now;
+            let etasChanged = false;
+            
+            waitingCustomers.forEach((customer, index) => {
+                const newEta = baseTime + (index * SERVICE_DURATION);
+                if (customer.eta !== newEta) {
+                    updates[`/queues/${today}/${customer.key}/eta`] = newEta;
+                    etasChanged = true;
+                }
+            });
+
+            customers.forEach(customer => {
+                if (customer.status !== 'Waiting' && customer.eta != null) {
+                    updates[`/queues/${today}/${customer.key}/eta`] = null;
+                    etasChanged = true;
+                }
+            });
+            
+            if (etasChanged) {
+                await db.ref().update(updates);
+            }
+            isAutopilotRunning = false;
+        }
+
+        function clearAutopilotData() {
+            const today = getTodayDateString();
+            const updates = {};
+            customers.forEach(customer => {
+                if (customer.eta || customer.serviceEndTime) {
+                    updates[`/queues/${today}/${customer.key}/eta`] = null;
+                    updates[`/queues/${today}/${customer.key}/serviceEndTime`] = null;
+                }
+            });
+            if (Object.keys(updates).length > 0) {
+                db.ref().update(updates).then(() => showToast('ETAs and autopilot data cleared.'));
+            }
+        }
+
+        function setManualETA(customerKey, minutes) {
+            if (isNaN(minutes) || minutes <= 0) {
+                showToast('Please enter a valid number of minutes.');
+                return;
+            }
+            const etaTimestamp = Date.now() + minutes * 60 * 1000;
+            const today = getTodayDateString();
+            db.ref(`queues/${today}/${customerKey}`).update({ eta: etaTimestamp })
+              .then(() => showToast(`ETA set for token.`))
+              .catch(err => showToast(`Error: ${err.message}`));
+        }
+
+        // --- Rendering Logic ---
+        function renderQueue() {
+            const queueBody = document.getElementById('queue-body');
+            const searchInput = document.getElementById('search-input').value.toLowerCase();
+            queueBody.innerHTML = '';
+            
+            let filteredCustomers = customers;
+
+            if (currentFilter !== 'all') {
+                filteredCustomers = filteredCustomers.filter(c => c.status.toLowerCase() === currentFilter);
+            }
+
+            if (searchInput) {
+                filteredCustomers = filteredCustomers.filter(c => 
+                    c.customerName.toLowerCase().includes(searchInput) ||
+                    c.mobileNumber.includes(searchInput)
+                );
+            }
+            
+            filteredCustomers.sort((a, b) => {
+                let valA = a[currentSort.key];
+                let valB = b[currentSort.key];
+                if (typeof valA === 'string') valA = valA.toLowerCase();
+                if (typeof valB === 'string') valB = valB.toLowerCase();
+                
+                if (valA < valB) return currentSort.order === 'asc' ? -1 : 1;
+                if (valA > valB) return currentSort.order === 'asc' ? 1 : -1;
+                return 0;
+            });
+
+            if (filteredCustomers.length === 0) {
+                queueBody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-gray-500">No appointments found.</td></tr>`;
+                return;
+            }
+            
+            filteredCustomers.forEach(customer => {
+                const tr = document.createElement('tr');
+                tr.className = customer.status.toLowerCase();
+
+                let statusClass = '';
+                 switch(customer.status) {
+                    case 'Serving': statusClass = 'text-blue-800 bg-blue-100'; break;
+                    case 'Completed': statusClass = 'text-green-800 bg-green-100'; break;
+                    case 'Cancelled': statusClass = 'text-red-800 bg-red-100'; break;
+                    case 'Missed': statusClass = 'text-orange-800 bg-orange-100'; break;
+                    default: statusClass = 'text-yellow-800 bg-yellow-100';
+                }
+                
+                let etaCellContent = '-';
+                if (customer.status === 'Waiting') {
+                    if (isAutopilotOn) {
+                        etaCellContent = customer.eta ? new Date(customer.eta).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Calculating...';
+                    } else {
+                        etaCellContent = `
+                            <div class="flex items-center gap-1">
+                                <input type="number" min="1" class="eta-input w-20 px-2 py-1 border border-gray-300 rounded-md shadow-sm text-sm" placeholder="mins" data-key="${customer.key}">
+                                <button class="set-eta-btn text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-1 px-2 rounded" data-key="${customer.key}">Set</button>
+                            </div>
+                        `;
+                    }
+                }
+
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap"><span class="font-bold text-lg text-gray-800">${customer.tokenNumber}</span></td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(customer.customerName)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(customer.mobileNumber)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap"><span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusClass}">${escapeHtml(customer.status)}</span></td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">${etaCellContent}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <div class="flex items-center space-x-2">
+                            <button class="action-btn text-indigo-600 hover:text-indigo-900" data-key="${customer.key}" data-action="serve" ${ (customer.status !== 'Waiting' && customer.status !== 'Missed') || isAutopilotOn ? 'disabled' : ''} title="Serve Now">Serve</button>
+                            <button class="action-btn text-gray-600 hover:text-gray-900" data-key="${customer.key}" data-action="message" title="Send Message">Msg</button>
+                            <button class="action-btn text-gray-600 hover:text-gray-900" data-key="${customer.key}" data-action="edit" title="Edit">Edit</button>
+                            <button class="action-btn text-red-600 hover:text-red-900" data-key="${customer.key}" data-action="cancel" ${customer.status === 'Cancelled' || customer.status === 'Completed' ? 'disabled' : ''} title="Cancel">Cancel</button>
+                            <button class="action-btn text-green-600 hover:text-green-900" data-key="${customer.key}" data-action="complete" ${customer.status !== 'Serving' || isAutopilotOn ? 'disabled' : ''} title="Mark Complete">Done</button>
+                        </div>
+                    </td>
+                `;
+                queueBody.appendChild(tr);
+            });
+        }
+        
+        // --- Modal & Form Logic ---
+        function openAppointmentModal(customerKey = null) {
+            const modal = document.getElementById('appointment-modal');
+            const form = document.getElementById('appointment-form');
+            form.reset();
+            
+            document.getElementById('priority-normal').labels[0].classList.add('selected');
+            document.getElementById('priority-high').labels[0].classList.remove('selected');
+
+            if (customerKey) {
+                const customer = customers.find(c => c.key === customerKey);
+                document.getElementById('modal-title').textContent = 'Edit Appointment';
+                document.getElementById('customer-key').value = customer.key;
+                document.getElementById('customer-name').value = customer.customerName;
+                document.getElementById('mobile-number').value = customer.mobileNumber;
+                document.getElementById('priority-section').classList.add('hidden');
+            } else {
+                document.getElementById('modal-title').textContent = 'New Appointment';
+                document.getElementById('customer-key').value = '';
+                document.getElementById('priority-section').classList.remove('hidden');
+            }
+            modal.classList.remove('hidden');
+        }
+        
+        async function handleAppointmentFormSubmit(e) {
+            e.preventDefault();
+            const customerKey = document.getElementById('customer-key').value;
+            const customerName = document.getElementById('customer-name').value;
+            const mobileNumber = document.getElementById('mobile-number').value;
+            const priority = document.querySelector('input[name="priority"]:checked').value;
+            const today = getTodayDateString();
+            
+            if (customerKey) { // Update existing
+                await db.ref(`queues/${today}/${customerKey}`).update({ customerName, mobileNumber });
+                showToast('Appointment updated!');
+            } else { // Create new
+                const queueRef = db.ref(`queues/${today}`);
+                const snapshot = await queueRef.orderByChild('tokenNumber').limitToLast(1).once('value');
+                let lastToken = 0;
+                if(snapshot.exists()) {
+                    lastToken = Object.values(snapshot.val())[0].tokenNumber;
+                }
+                const newTokenNumber = lastToken + 1;
+                const newCustomer = {
+                    tokenNumber: newTokenNumber,
+                    customerName,
+                    mobileNumber,
+                    status: 'Waiting', // Default to waiting
+                    timestamp: new Date().toISOString()
+                };
+
+                if (priority === 'high') {
+                    newCustomer.status = 'Serving';
+                    const servingSnapshot = await db.ref(`queues/${today}`).orderByChild('status').equalTo('Serving').once('value');
+                    const updates = {};
+                    servingSnapshot.forEach(child => {
+                        updates[child.key + '/status'] = 'Waiting'; // Demote current serving
+                    });
+                    await db.ref(`queues/${today}`).update(updates);
+                }
+                
+                await queueRef.push(newCustomer);
+                playSound();
+                showToast(`New token created!`);
+            }
+            
+            document.getElementById('appointment-modal').classList.add('hidden');
+        }
+        
+        function openMessageModal(customerKey) {
+            const customer = customers.find(c => c.key === customerKey);
+            if (!customer) return;
+            document.getElementById('message-customer-name').textContent = customer.customerName;
+            document.getElementById('message-customer-key').value = customer.key;
+            document.getElementById('message-modal').classList.remove('hidden');
+        }
+
+        function handleMessageFormSubmit(e) {
+            e.preventDefault();
+            const customerKey = document.getElementById('message-customer-key').value;
+            const messageText = document.getElementById('message-text').value;
+            const today = getTodayDateString();
+
+            const messageData = {
+                text: messageText,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            db.ref(`queues/${today}/${customerKey}/message`).set(messageData)
+                .then(() => {
+                    showToast('Message sent!');
+                    document.getElementById('message-modal').classList.add('hidden');
+                    document.getElementById('message-form').reset();
+                })
+                .catch(err => showToast(`Error: ${err.message}`));
+        }
+        
+        async function handleAction(key, action) {
+            const today = getTodayDateString();
+            const customerRef = db.ref(`queues/${today}/${key}`);
+
+            switch(action) {
+                case 'serve':
+                    const servingSnapshot = await db.ref(`queues/${today}`).orderByChild('status').equalTo('Serving').once('value');
+                    const updates = {};
+                    servingSnapshot.forEach(child => {
+                        updates[child.key + '/status'] = 'Waiting';
+                    });
+                    updates[key + '/status'] = 'Serving';
+                    updates[key + '/eta'] = null; // Clear ETA
+                    await db.ref(`queues/${today}`).update(updates);
+                    showToast(`Now serving token.`);
+                    break;
+                case 'complete':
+                    await customerRef.update({ status: 'Completed', eta: null });
+                    showToast('Appointment completed.');
+                    break;
+                case 'cancel':
+                    if (confirm('Are you sure you want to cancel this appointment?')) {
+                        await customerRef.update({ status: 'Cancelled', eta: null, serviceEndTime: null });
+                        showToast('Appointment cancelled.');
+                    }
+                    break;
+                case 'edit':
+                    openAppointmentModal(key);
+                    break;
+                case 'message':
+                    openMessageModal(key);
+                    break;
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                db = firebase.database();
+                
+                const today = getTodayDateString();
+                const queueRef = db.ref(`queues/${today}`);
+                
+                queueRef.on('value', (snapshot) => {
+                    customers = [];
+                    const data = snapshot.val();
+                    if (data) {
+                        for (const key in data) {
+                            customers.push({ key, ...data[key] });
+                        }
+                    }
+                    renderQueue();
+                    if (isAutopilotOn) {
+                        runAutopilotCycle();
+                    }
+                }, (error) => {
+                    console.error(error);
+                    alert("Could not read data from the database.");
+                });
+
+                // --- Event Listeners ---
+                document.getElementById('new-appointment-btn').addEventListener('click', () => openAppointmentModal());
+                document.getElementById('cancel-modal-btn').addEventListener('click', () => document.getElementById('appointment-modal').classList.add('hidden'));
+                document.getElementById('appointment-form').addEventListener('submit', handleAppointmentFormSubmit);
+                document.getElementById('cancel-message-btn').addEventListener('click', () => {
+                    document.getElementById('message-modal').classList.add('hidden');
+                    document.getElementById('message-form').reset();
+                });
+                document.getElementById('message-form').addEventListener('submit', handleMessageFormSubmit);
+
+                document.querySelectorAll('input[name="priority"]').forEach(radio => {
+                    radio.addEventListener('change', () => {
+                        document.querySelectorAll('label.priority-option').forEach(label => label.classList.remove('selected'));
+                        radio.labels[0].classList.add('selected');
+                    });
+                });
+
+                document.getElementById('filter-buttons').addEventListener('click', (e) => {
+                    if (e.target.tagName === 'BUTTON') {
+                        currentFilter = e.target.dataset.filter;
+                        document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+                        e.target.classList.add('active');
+                        renderQueue();
+                    }
+                });
+                document.getElementById('search-input').addEventListener('input', renderQueue);
+                
+                document.querySelector('thead').addEventListener('click', (e) => {
+                    if(e.target.classList.contains('sortable')) {
+                        const sortKey = e.target.dataset.sort;
+                        if (currentSort.key === sortKey) {
+                            currentSort.order = currentSort.order === 'asc' ? 'desc' : 'asc';
+                        } else {
+                            currentSort.key = sortKey;
+                            currentSort.order = 'asc';
+                        }
+                        document.querySelectorAll('th.sortable').forEach(th => {
+                            th.classList.remove('sort-asc', 'sort-desc');
+                        });
+                        e.target.classList.add(currentSort.order === 'asc' ? 'sort-asc' : 'sort-desc');
+                        renderQueue();
+                    }
+                });
+                
+                document.getElementById('queue-body').addEventListener('click', e => {
+                    if (e.target.classList.contains('action-btn')) {
+                        handleAction(e.target.dataset.key, e.target.dataset.action);
+                    }
+                    if (e.target.classList.contains('set-eta-btn')) {
+                        const customerKey = e.target.dataset.key;
+                        const input = e.target.previousElementSibling;
+                        if (input && input.classList.contains('eta-input')) {
+                           setManualETA(customerKey, parseInt(input.value, 10));
+                        }
+                    }
+                });
+
+                const autopilotToggle = document.getElementById('autopilot-toggle');
+                isAutopilotOn = localStorage.getItem('autopilot') === 'true';
+                autopilotToggle.checked = isAutopilotOn;
+                
+                autopilotToggle.addEventListener('change', (e) => {
+                    isAutopilotOn = e.target.checked;
+                    localStorage.setItem('autopilot', isAutopilotOn);
+                    if (isAutopilotOn) {
+                        showToast('Autopilot enabled.');
+                        runAutopilotCycle();
+                    } else {
+                        showToast('Autopilot disabled.');
+                        clearAutopilotData();
+                    }
+                    renderQueue();
+                });
+
+            } catch (e) {
+                console.error("Firebase initialization failed:", e);
+                alert("Could not connect to the database. The app will not work.");
+            }
+        });
+    </script>
+<script type="module" src="/index.tsx"></script>
+
+<script src="./script.js"></script></body></html>
